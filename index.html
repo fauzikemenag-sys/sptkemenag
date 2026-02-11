@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>KEMENAG — Sistem Distribusi Dokumen</title>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+  <!-- Supabase -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --green: #00a651;
+      --green-dark: #007a3d;
+      --green-light: #e6f7ed;
+      --navy: #0d1b2a;
+      --navy-mid: #1a2e42;
+      --slate: #2c4a6e;
+      --text: #1a2e42;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --bg: #f0f4f8;
+      --white: #ffffff;
+      --shadow: 0 4px 24px rgba(13,27,42,0.10);
+      --shadow-lg: 0 12px 48px rgba(13,27,42,0.18);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Plus Jakarta Sans', sans-serif; background: var(--bg); min-height: 100vh; color: var(--text); }
+
+    /* TOPBAR */
+    .topbar {
+      background: var(--navy); color: white; padding: 0 24px; height: 56px;
+      display: flex; align-items: center; justify-content: space-between;
+      position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 12px rgba(0,0,0,0.3);
+    }
+    .topbar-left { display: flex; align-items: center; gap: 14px; }
+    .topbar-logo {
+      width: 32px; height: 32px; background: var(--green); border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .topbar-title { font-size: 15px; font-weight: 700; letter-spacing: 0.03em; }
+    .topbar-subtitle { font-size: 11px; color: rgba(255,255,255,0.5); }
+    .topbar-right { display: flex; align-items: center; gap: 10px; }
+    .badge-user {
+      background: rgba(0,166,81,0.2); border: 1px solid rgba(0,166,81,0.4);
+      color: #4ade80; padding: 4px 12px; border-radius: 20px; font-size: 12px;
+      font-weight: 600; display: none;
+    }
+    .btn-logout {
+      background: transparent; border: 1px solid rgba(255,255,255,0.2);
+      color: rgba(255,255,255,0.7); padding: 6px 14px; border-radius: 8px;
+      font-size: 12px; cursor: pointer; font-family: inherit; transition: all 0.2s; display: none;
+    }
+    .btn-logout:hover { background: rgba(255,255,255,0.1); color: white; }
+
+    /* SCREENS */
+    .screen { display: none; min-height: calc(100vh - 56px); }
+    .screen.active { display: flex; }
+
+    /* LOGIN */
+    #screen-login {
+      align-items: center; justify-content: center; padding: 24px;
+      background: var(--bg); position: relative; overflow: hidden;
+    }
+    #screen-login::before {
+      content: ''; position: absolute; width: 500px; height: 500px;
+      background: radial-gradient(circle, rgba(0,166,81,0.08) 0%, transparent 70%);
+      top: -100px; right: -100px; pointer-events: none;
+    }
+    .login-card {
+      background: white; border-radius: 20px; padding: 48px 40px;
+      width: 100%; max-width: 420px; box-shadow: var(--shadow-lg);
+      border: 1px solid var(--border); position: relative; z-index: 1;
+      animation: fadeIn 0.3s ease;
+    }
+    .login-header { text-align: center; margin-bottom: 36px; }
+    .login-emblem {
+      width: 72px; height: 72px;
+      background: linear-gradient(135deg, var(--green) 0%, var(--green-dark) 100%);
+      border-radius: 20px; margin: 0 auto 20px; display: flex;
+      align-items: center; justify-content: center;
+      box-shadow: 0 8px 24px rgba(0,166,81,0.3);
+    }
+    .login-emblem svg { width: 36px; height: 36px; color: white; }
+    .login-title { font-size: 22px; font-weight: 800; color: var(--navy); margin-bottom: 6px; }
+    .login-subtitle { font-size: 13px; color: var(--text-muted); line-height: 1.5; }
+    .login-tabs {
+      display: flex; background: var(--bg); border-radius: 12px;
+      padding: 4px; margin-bottom: 28px;
+    }
+    .login-tab {
+      flex: 1; padding: 10px; border: none; background: transparent; border-radius: 9px;
+      font-family: inherit; font-size: 13px; font-weight: 600; color: var(--text-muted);
+      cursor: pointer; transition: all 0.2s;
+    }
+    .login-tab.active {
+      background: white; color: var(--green-dark);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
+    .form-group { margin-bottom: 18px; }
+    .form-label {
+      display: block; font-size: 12px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.08em;
+      color: var(--text-muted); margin-bottom: 8px;
+    }
+    .form-input {
+      width: 100%; padding: 13px 16px; border: 1.5px solid var(--border);
+      border-radius: 12px; font-family: inherit; font-size: 14px;
+      color: var(--text); background: white; transition: all 0.2s; outline: none;
+    }
+    .form-input:focus { border-color: var(--green); box-shadow: 0 0 0 3px rgba(0,166,81,0.1); }
+    .form-input.mono { font-family: 'JetBrains Mono', monospace; font-size: 16px; letter-spacing: 0.1em; }
+    .form-hint { font-size: 11px; color: var(--text-muted); margin-top: 6px; }
+    .btn-primary {
+      width: 100%; padding: 14px;
+      background: linear-gradient(135deg, var(--green) 0%, var(--green-dark) 100%);
+      color: white; border: none; border-radius: 12px; font-family: inherit;
+      font-size: 15px; font-weight: 700; cursor: pointer; transition: all 0.2s;
+      box-shadow: 0 4px 16px rgba(0,166,81,0.25);
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(0,166,81,0.35); }
+    .btn-primary:disabled { background: #94a3b8; box-shadow: none; cursor: not-allowed; transform: none; }
+
+    .alert {
+      padding: 12px 16px; border-radius: 10px; font-size: 13px;
+      font-weight: 500; margin-top: 14px; display: none;
+    }
+    .alert-error { background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; }
+    .alert-success { background: var(--green-light); border: 1px solid #86efac; color: var(--green-dark); }
+    .alert-info { background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; }
+    .alert-warning { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; }
+
+    /* ADMIN SCREEN */
+    #screen-admin {
+      flex-direction: column; padding: 28px 24px;
+      max-width: 820px; margin: 0 auto; width: 100%;
+    }
+    .page-title { font-size: 20px; font-weight: 800; color: var(--navy); margin-bottom: 4px; }
+    .page-subtitle { font-size: 13px; color: var(--text-muted); margin-bottom: 28px; }
+
+    .status-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 24px; }
+    .status-card {
+      background: white; border-radius: 14px; padding: 18px 20px;
+      border: 1px solid var(--border); box-shadow: var(--shadow);
+    }
+    .status-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); margin-bottom: 8px; }
+    .status-value { font-size: 28px; font-weight: 800; color: var(--navy); font-family: 'JetBrains Mono', monospace; }
+    .status-value.green { color: var(--green-dark); }
+    .status-sub { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+
+    .upload-zone {
+      background: white; border-radius: 16px; border: 2px dashed var(--border);
+      padding: 40px; text-align: center; cursor: pointer; transition: all 0.25s;
+      margin-bottom: 20px; position: relative; overflow: hidden;
+    }
+    .upload-zone:hover, .upload-zone.drag-over { border-color: var(--green); background: var(--green-light); }
+    .upload-zone.has-file { border-color: var(--green); border-style: solid; background: var(--green-light); }
+    .upload-icon {
+      width: 52px; height: 52px; background: var(--green-light); border-radius: 14px;
+      margin: 0 auto 16px; display: flex; align-items: center; justify-content: center;
+    }
+    .upload-zone.has-file .upload-icon { background: var(--green); }
+    .upload-zone.has-file .upload-icon svg { color: white !important; }
+    .upload-text { font-size: 15px; font-weight: 600; color: var(--text); margin-bottom: 6px; }
+    .upload-sub { font-size: 13px; color: var(--text-muted); }
+    .upload-zone input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+    .progress-card {
+      background: white; border-radius: 14px; padding: 20px 22px;
+      border: 1px solid var(--border); box-shadow: var(--shadow);
+      margin-bottom: 16px; display: none;
+    }
+    .progress-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .progress-label { font-size: 13px; font-weight: 600; color: var(--text); }
+    .progress-count { font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 600; color: var(--green-dark); }
+    .progress-bar-track { height: 8px; background: var(--border); border-radius: 99px; overflow: hidden; margin-bottom: 6px; }
+    .progress-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--green) 0%, var(--green-dark) 100%);
+      border-radius: 99px; transition: width 0.3s ease; width: 0%;
+    }
+    .progress-status { font-size: 12px; color: var(--text-muted); }
+
+    /* Two progress phases */
+    .phase-row { display: flex; gap: 12px; margin-bottom: 16px; }
+    .phase-item {
+      flex: 1; background: #f8fafc; border-radius: 10px; padding: 12px 14px;
+      border: 1px solid var(--border); font-size: 12px;
+    }
+    .phase-item .phase-name { font-weight: 700; color: var(--text-muted); margin-bottom: 4px; }
+    .phase-item .phase-val { font-weight: 800; font-size: 16px; font-family: 'JetBrains Mono', monospace; color: var(--navy); }
+    .phase-item.active { border-color: var(--green); background: var(--green-light); }
+    .phase-item.active .phase-name { color: var(--green-dark); }
+    .phase-item.done .phase-val { color: var(--green-dark); }
+
+    .btn-row { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+    .btn-action {
+      padding: 13px 24px; border-radius: 12px; font-family: inherit;
+      font-size: 14px; font-weight: 700; cursor: pointer; transition: all 0.2s;
+      border: none; display: inline-flex; align-items: center; gap: 8px;
+    }
+    .btn-green {
+      background: linear-gradient(135deg, var(--green) 0%, var(--green-dark) 100%);
+      color: white; box-shadow: 0 4px 14px rgba(0,166,81,0.25);
+    }
+    .btn-green:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(0,166,81,0.35); }
+    .btn-green:disabled { background: #94a3b8; box-shadow: none; cursor: not-allowed; transform: none; }
+    .btn-navy { background: var(--navy); color: white; box-shadow: 0 4px 14px rgba(13,27,42,0.2); }
+    .btn-navy:hover { background: var(--navy-mid); transform: translateY(-1px); }
+    .btn-navy:disabled { background: #94a3b8; box-shadow: none; cursor: not-allowed; transform: none; }
+    .btn-red { background: #ef4444; color: white; }
+    .btn-red:hover { background: #dc2626; transform: translateY(-1px); }
+
+    .results-card {
+      background: white; border-radius: 16px; border: 1px solid var(--border);
+      box-shadow: var(--shadow); overflow: hidden; display: none;
+    }
+    .results-header {
+      padding: 18px 22px; border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .results-title { font-size: 14px; font-weight: 700; color: var(--text); }
+    .results-count {
+      font-size: 12px; background: var(--green-light); color: var(--green-dark);
+      padding: 4px 10px; border-radius: 20px; font-weight: 700;
+    }
+    .results-table { width: 100%; border-collapse: collapse; }
+    .results-table th {
+      padding: 12px 20px; text-align: left; font-size: 11px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted);
+      background: #f8fafc; border-bottom: 1px solid var(--border);
+    }
+    .results-table td { padding: 11px 20px; font-size: 13px; border-bottom: 1px solid #f1f5f9; }
+    .results-table tr:last-child td { border-bottom: none; }
+    .results-table tr:hover td { background: #f8fafc; }
+    .nip-chip {
+      font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 500;
+      background: #f1f5f9; padding: 4px 10px; border-radius: 6px;
+    }
+    .nip-chip.unknown { background: #fef9c3; color: #854d0e; }
+    .badge-ok {
+      display: inline-flex; align-items: center; gap: 4px; font-size: 11px;
+      font-weight: 600; color: var(--green-dark); background: var(--green-light);
+      padding: 3px 10px; border-radius: 20px;
+    }
+    .results-scroll { max-height: 380px; overflow-y: auto; }
+
+    /* USER SCREEN */
+    #screen-user {
+      flex-direction: column; align-items: center;
+      justify-content: flex-start; padding: 40px 24px; background: var(--bg);
+    }
+    .user-card {
+      background: white; border-radius: 20px; padding: 44px 40px;
+      width: 100%; max-width: 480px; box-shadow: var(--shadow-lg);
+      border: 1px solid var(--border); animation: fadeIn 0.3s ease;
+    }
+    .user-welcome { text-align: center; margin-bottom: 32px; }
+    .user-avatar {
+      width: 72px; height: 72px;
+      background: linear-gradient(135deg, #0d1b2a 0%, #2c4a6e 100%);
+      border-radius: 20px; margin: 0 auto 18px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .user-avatar svg { width: 36px; height: 36px; color: rgba(255,255,255,0.85); }
+    .user-title { font-size: 22px; font-weight: 800; color: var(--navy); margin-bottom: 8px; }
+    .user-subtitle { font-size: 13px; color: var(--text-muted); line-height: 1.6; }
+    .found-result {
+      display: none; background: var(--green-light);
+      border: 1.5px solid #86efac; border-radius: 16px; padding: 24px; margin-top: 20px;
+    }
+    .found-header { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+    .found-icon {
+      width: 46px; height: 46px; background: var(--green); border-radius: 12px;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .found-icon svg { width: 22px; height: 22px; color: white; }
+    .found-name { font-size: 15px; font-weight: 700; color: var(--green-dark); }
+    .found-nip { font-size: 12px; color: var(--green-dark); font-family: 'JetBrains Mono', monospace; opacity: 0.8; }
+    .btn-download {
+      width: 100%; padding: 14px;
+      background: linear-gradient(135deg, var(--green) 0%, var(--green-dark) 100%);
+      color: white; border: none; border-radius: 12px; font-family: inherit;
+      font-size: 15px; font-weight: 700; cursor: pointer; transition: all 0.2s;
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+      box-shadow: 0 4px 16px rgba(0,166,81,0.3);
+    }
+    .btn-download:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,166,81,0.4); }
+    .btn-download:disabled { background: #94a3b8; box-shadow: none; cursor: not-allowed; transform: none; }
+
+    .spinner {
+      width: 18px; height: 18px;
+      border: 2.5px solid rgba(255,255,255,0.3); border-top-color: white;
+      border-radius: 50%; animation: spin 0.7s linear infinite; display: none;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @media (max-width: 600px) {
+      .status-grid { grid-template-columns: 1fr 1fr; }
+      .login-card, .user-card { padding: 32px 24px; }
+      #screen-admin { padding: 20px 16px; }
+      .btn-row { flex-direction: column; }
+      .btn-action { width: 100%; justify-content: center; }
+      .phase-row { flex-direction: column; }
+    }
+
+    /* Cloud indicator */
+    .cloud-badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 11px; font-weight: 600; padding: 4px 10px;
+      border-radius: 20px; background: #eff6ff; color: #1d4ed8;
+      border: 1px solid #bfdbfe; margin-left: 8px;
+    }
+  </style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<header class="topbar">
+  <div class="topbar-left">
+    <div class="topbar-logo">
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width:18px;height:18px;color:white">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+      </svg>
+    </div>
+    <div>
+      <div class="topbar-title">KEMENAG — Distribusi Dokumen
+        <span class="cloud-badge">☁️ Cloud</span>
+      </div>
+      <div class="topbar-subtitle">Sistem Pengelolaan Dokumen Pegawai · Supabase</div>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <div class="badge-user" id="topbar-user"></div>
+    <button class="btn-logout" id="btn-logout" onclick="logout()">Keluar</button>
+  </div>
+</header>
+
+<!-- ══════════ SCREEN: LOGIN ══════════ -->
+<main class="screen active" id="screen-login">
+  <div class="login-card">
+    <div class="login-header">
+      <div class="login-emblem">
+        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+        </svg>
+      </div>
+      <div class="login-title">Selamat Datang</div>
+      <div class="login-subtitle">Kementerian Agama<br>Sistem Distribusi Dokumen Pegawai</div>
+    </div>
+
+    <div class="login-tabs">
+      <button class="login-tab active" id="tab-admin-btn" onclick="switchLoginTab('admin')">👤 Admin</button>
+      <button class="login-tab" id="tab-user-btn" onclick="switchLoginTab('user')">📋 Pegawai</button>
+    </div>
+
+    <!-- Admin Form -->
+    <div id="form-admin">
+      <div class="form-group">
+        <label class="form-label">Username Admin</label>
+        <input type="text" id="admin-username" class="form-input" placeholder="Masukkan username"
+          onkeydown="if(event.key==='Enter')loginAdmin()">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Password</label>
+        <input type="password" id="admin-password" class="form-input" placeholder="Masukkan password"
+          onkeydown="if(event.key==='Enter')loginAdmin()">
+      </div>
+      <button class="btn-primary" onclick="loginAdmin()" id="btn-admin-login">
+        <div class="spinner" id="sp-admin"></div>
+        <span id="txt-admin-login">Masuk sebagai Admin</span>
+      </button>
+      <div class="alert alert-error" id="alert-admin-login"></div>
+    </div>
+
+    <!-- User Form -->
+    <div id="form-user" style="display:none">
+      <div class="form-group">
+        <label class="form-label">Nomor Induk Pegawai (NIP)</label>
+        <input type="text" id="user-nip" class="form-input mono" placeholder="••••••••••••••••••"
+          maxlength="18" oninput="handleNIPInput()" inputmode="numeric"
+          onkeydown="if(event.key==='Enter')loginUser()">
+        <div class="form-hint" id="nip-hint">0 / 18 digit</div>
+      </div>
+      <button class="btn-primary" onclick="loginUser()" id="btn-user-login">
+        <div class="spinner" id="sp-user"></div>
+        <span id="txt-user-login">Akses Dokumen Saya</span>
+      </button>
+      <div class="alert" id="alert-user-login"></div>
+    </div>
+  </div>
+</main>
+
+<!-- ══════════ SCREEN: ADMIN ══════════ -->
+<main class="screen" id="screen-admin">
+  <div class="page-title">Dashboard Admin</div>
+  <div class="page-subtitle">Upload PDF sekali — tersimpan permanen di cloud, pegawai akses dari mana saja</div>
+
+  <div class="status-grid">
+    <div class="status-card">
+      <div class="status-label">Total Halaman</div>
+      <div class="status-value" id="stat-pages">—</div>
+      <div class="status-sub">dalam PDF aktif</div>
+    </div>
+    <div class="status-card">
+      <div class="status-label">File di Cloud</div>
+      <div class="status-value green" id="stat-files">—</div>
+      <div class="status-sub" id="stat-files-sub">belum ada data</div>
+    </div>
+    <div class="status-card">
+      <div class="status-label">Status Cloud</div>
+      <div class="status-value" id="stat-status" style="font-size:16px;margin-top:6px">Memeriksa...</div>
+      <div class="status-sub" id="stat-sub">Menghubungi Supabase</div>
+    </div>
+  </div>
+
+  <!-- Upload Zone -->
+  <div class="upload-zone" id="upload-zone"
+    ondrop="handleDrop(event)" ondragover="handleDragOver(event)" ondragleave="handleDragLeave()">
+    <input type="file" accept=".pdf" id="pdf-input" onchange="handleFileSelect(event)">
+    <div class="upload-icon">
+      <svg id="upload-svg" fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width:24px;height:24px;color:var(--green)">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+      </svg>
+    </div>
+    <div class="upload-text" id="upload-text">Upload File PDF</div>
+    <div class="upload-sub" id="upload-sub">Klik atau drag & drop · Upload sekali, tersimpan permanen di cloud</div>
+  </div>
+
+  <div class="btn-row">
+    <button class="btn-action btn-green" id="btn-process" onclick="processPDF()" disabled>
+      <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+      </svg>
+      Proses & Upload ke Cloud
+    </button>
+    <button class="btn-action btn-red" id="btn-clear" onclick="clearAllData()" style="display:none">
+      <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+      </svg>
+      Hapus Semua Data
+    </button>
+  </div>
+
+  <!-- Progress -->
+  <div class="progress-card" id="progress-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+      <span class="progress-label" id="progress-label">Memproses...</span>
+      <span class="progress-count" id="progress-count">0 / 0</span>
+    </div>
+    <div class="phase-row" id="phase-row">
+      <div class="phase-item" id="phase1">
+        <div class="phase-name">📄 Split PDF</div>
+        <div class="phase-val" id="phase1-val">0%</div>
+      </div>
+      <div class="phase-item" id="phase2">
+        <div class="phase-name">☁️ Upload Cloud</div>
+        <div class="phase-val" id="phase2-val">0%</div>
+      </div>
+    </div>
+    <div class="progress-bar-track">
+      <div class="progress-bar-fill" id="progress-fill"></div>
+    </div>
+    <div class="progress-status" id="progress-status">Menginisialisasi...</div>
+  </div>
+
+  <div class="alert alert-error" id="admin-err" style="margin-bottom:16px"></div>
+  <div class="alert alert-success" id="admin-ok" style="margin-bottom:16px"></div>
+
+  <!-- Results Table -->
+  <div class="results-card" id="results-card">
+    <div class="results-header">
+      <span class="results-title">☁️ File Tersimpan di Cloud</span>
+      <span class="results-count" id="result-count">0 file</span>
+    </div>
+    <div class="results-scroll">
+      <table class="results-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>NIP</th>
+            <th>Halaman</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="results-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<!-- ══════════ SCREEN: USER ══════════ -->
+<main class="screen" id="screen-user" style="background:var(--bg)">
+  <div class="user-card">
+    <div class="user-welcome">
+      <div class="user-avatar">
+        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
+        </svg>
+      </div>
+      <div class="user-title">Dokumen Saya</div>
+      <div class="user-subtitle" id="user-sub-text">NIP terverifikasi. Silakan download dokumen Anda.</div>
+    </div>
+
+    <div class="found-result" id="found-result">
+      <div class="found-header">
+        <div class="found-icon">
+          <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+          </svg>
+        </div>
+        <div>
+          <div class="found-name">Dokumen Ditemukan ✓</div>
+          <div class="found-nip" id="found-nip-display"></div>
+        </div>
+      </div>
+      <button class="btn-download" id="btn-dl" onclick="downloadMyFile()">
+        <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+        </svg>
+        <span id="dl-text">Download Dokumen Saya</span>
+        <div class="spinner" id="sp-dl"></div>
+      </button>
+    </div>
+
+    <div class="alert" id="user-file-alert" style="margin-top:16px"></div>
+  </div>
+</main>
+
+<script>
+// ══════════════════════════════════════════════════
+//  CONFIG
+// ══════════════════════════════════════════════════
+const SUPABASE_URL    = 'https://czhbmqhvawuhshaojllx.supabase.co';
+const SUPABASE_KEY    = 'sb_publishable_Lvj4J-ZiCVZZUJ3U9UEXrA_vdKf9gdd';
+const BUCKET          = 'pdf-files';
+const TABLE           = 'pegawai_files';
+const ADMIN_USER      = 'admin';
+const ADMIN_PASS      = 'admin123';
+
+// Init Supabase
+const { createClient } = supabase;
+const db = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+// State
+let pdfFile         = null;
+let currentNIP      = null;
+let currentFilePath = null;
+
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+// ══════════════════════════════════════════════════
+//  INIT
+// ══════════════════════════════════════════════════
+window.addEventListener('load', checkCloudStatus);
+
+async function checkCloudStatus() {
+  try {
+    const { count, error } = await db
+      .from(TABLE)
+      .select('*', { count: 'exact', head: true });
+
+    if (error) throw error;
+
+    document.getElementById('stat-status').textContent = '✅ Online';
+    document.getElementById('stat-sub').textContent = 'Terhubung ke Supabase';
+    document.getElementById('stat-files').textContent = count || 0;
+    document.getElementById('stat-files-sub').textContent = count > 0 ? 'file tersedia' : 'belum ada data';
+    if (count > 0) {
+      document.getElementById('btn-clear').style.display = '';
+      loadCloudTable();
+    }
+  } catch (e) {
+    document.getElementById('stat-status').textContent = '⚠️ Error';
+    document.getElementById('stat-sub').textContent = e.message?.slice(0, 40);
+  }
+}
+
+// ══════════════════════════════════════════════════
+//  LOGIN
+// ══════════════════════════════════════════════════
+function switchLoginTab(tab) {
+  const isAdmin = tab === 'admin';
+  document.getElementById('tab-admin-btn').classList.toggle('active', isAdmin);
+  document.getElementById('tab-user-btn').classList.toggle('active', !isAdmin);
+  document.getElementById('form-admin').style.display = isAdmin ? '' : 'none';
+  document.getElementById('form-user').style.display  = isAdmin ? 'none' : '';
+  hideAlert('alert-admin-login');
+  hideAlert('alert-user-login');
+}
+
+async function loginAdmin() {
+  const u = document.getElementById('admin-username').value.trim();
+  const p = document.getElementById('admin-password').value;
+  setLoading('btn-admin-login','sp-admin','txt-admin-login',true,'Memverifikasi...');
+  hideAlert('alert-admin-login');
+
+  await sleep(500);
+
+  if (u === ADMIN_USER && p === ADMIN_PASS) {
+    showTopbar('Admin');
+    showScreen('admin');
+  } else {
+    showAlert('alert-admin-login','Username atau password salah.','error');
+  }
+  setLoading('btn-admin-login','sp-admin','txt-admin-login',false,'Masuk sebagai Admin');
+}
+
+async function loginUser() {
+  const nip = document.getElementById('user-nip').value.trim();
+  hideAlert('alert-user-login');
+
+  if (nip.length !== 18) {
+    showAlert('alert-user-login','NIP harus 18 digit angka.','error'); return;
+  }
+
+  setLoading('btn-user-login','sp-user','txt-user-login',true,'Mencari di cloud...');
+
+  try {
+    const { data, error } = await db
+      .from(TABLE)
+      .select('nip, filename, storage_path, page_number')
+      .eq('nip', nip)
+      .single();
+
+    if (error || !data) {
+      showAlert('alert-user-login',
+        'NIP tidak ditemukan. Pastikan NIP benar (18 digit) atau hubungi admin.','error');
+    } else {
+      currentNIP      = nip;
+      currentFilePath = data.storage_path;
+      showTopbar(`NIP: ${nip}`);
+      showScreen('user');
+      renderUserScreen(data);
+    }
+  } catch(e) {
+    showAlert('alert-user-login','Gagal menghubungi server: '+e.message,'error');
+  }
+
+  setLoading('btn-user-login','sp-user','txt-user-login',false,'Akses Dokumen Saya');
+}
+
+function handleNIPInput() {
+  const input = document.getElementById('user-nip');
+  input.value = input.value.replace(/\D/g,'');
+  document.getElementById('nip-hint').textContent = `${input.value.length} / 18 digit`;
+}
+
+// ══════════════════════════════════════════════════
+//  UPLOAD & PROCESS
+// ══════════════════════════════════════════════════
+function handleFileSelect(e) {
+  const file = e.target.files[0];
+  setFile(file);
+}
+function handleDrop(e) {
+  e.preventDefault(); handleDragLeave();
+  setFile(e.dataTransfer.files[0]);
+}
+function handleDragOver(e) {
+  e.preventDefault();
+  document.getElementById('upload-zone').classList.add('drag-over');
+}
+function handleDragLeave() {
+  document.getElementById('upload-zone').classList.remove('drag-over');
+}
+function setFile(file) {
+  if (!file || file.type !== 'application/pdf') {
+    showAlert('admin-err','Harap pilih file PDF yang valid.','error'); return;
+  }
+  pdfFile = file;
+  const zone = document.getElementById('upload-zone');
+  zone.classList.add('has-file');
+  document.getElementById('upload-text').textContent = file.name;
+  document.getElementById('upload-sub').textContent =
+    `${(file.size/1024/1024).toFixed(2)} MB — Siap diproses & diupload`;
+  document.getElementById('upload-svg').innerHTML =
+    `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>`;
+  document.getElementById('btn-process').disabled = false;
+  hideAlert('admin-err');
+}
+
+async function processPDF() {
+  if (!pdfFile) { showAlert('admin-err','Pilih file PDF terlebih dahulu.','error'); return; }
+
+  const btn = document.getElementById('btn-process');
+  btn.disabled = true;
+  btn.innerHTML = `<div class="spinner" style="display:block;width:16px;height:16px;border-width:2px"></div> Memproses...`;
+
+  hideAlert('admin-err'); hideAlert('admin-ok');
+  document.getElementById('results-card').style.display = 'none';
+  document.getElementById('progress-card').style.display = 'block';
+  document.getElementById('phase1').className = 'phase-item active';
+  document.getElementById('phase2').className = 'phase-item';
+  setProgressBar(0,'Membaca PDF...',0,0);
+
+  document.getElementById('stat-status').textContent = '⚡ Processing';
+
+  try {
+    // ─── PHASE 1: Split PDF ───────────────────────
+    const buf1 = await pdfFile.arrayBuffer();
+    const uint8_1 = new Uint8Array(buf1);
+    const pdf = await pdfjsLib.getDocument({ data: uint8_1 }).promise;
+    const totalPages = pdf.numPages;
+
+    document.getElementById('stat-pages').textContent = totalPages;
+    setProgressBar(0,'Mengekstrak NIP per halaman...',0,totalPages);
+
+    const buf2 = await pdfFile.arrayBuffer();
+    const { PDFDocument } = PDFLib;
+    const pdfDoc = await PDFDocument.load(new Uint8Array(buf2));
+
+    const pages = [];
+
+    for (let i = 1; i <= totalPages; i++) {
+      document.getElementById('phase1-val').textContent =
+        Math.round(i/totalPages*100)+'%';
+      setProgressBar(
+        Math.round(i/totalPages*50),
+        `Split halaman ${i}/${totalPages}...`, i, totalPages
+      );
+
+      const page  = await pdf.getPage(i);
+      const text  = (await page.getTextContent()).items.map(x=>x.str).join(' ');
+      const nip   = extractNIP(text) || `UNKNOWN_${String(i).padStart(4,'0')}`;
+
+      const single = await PDFDocument.create();
+      const [cp]   = await single.copyPages(pdfDoc,[i-1]);
+      single.addPage(cp);
+      const bytes  = await single.save();
+
+      pages.push({ nip, page: i, bytes });
+      if (i % 5 === 0) await sleep(1);
+    }
+
+    document.getElementById('phase1').className = 'phase-item done';
+    document.getElementById('phase1-val').textContent = '✓';
+    document.getElementById('phase2').className = 'phase-item active';
+
+    // ─── PHASE 2: Upload to Supabase ─────────────
+    // Clear old data first
+    await db.from(TABLE).delete().neq('id', 0);
+
+    // Delete old storage files (best effort)
+    const { data: oldFiles } = await db.storage.from(BUCKET).list('', { limit: 1000 });
+    if (oldFiles && oldFiles.length > 0) {
+      const paths = oldFiles.map(f => f.name);
+      await db.storage.from(BUCKET).remove(paths);
+    }
+
+    let uploaded = 0;
+    const batchSize = 5;
+
+    for (let b = 0; b < pages.length; b += batchSize) {
+      const batch = pages.slice(b, b + batchSize);
+
+      await Promise.all(batch.map(async (p) => {
+        const blob     = new Blob([p.bytes], { type: 'application/pdf' });
+        const path     = `${p.nip}.pdf`;
+
+        // Upload to storage
+        const { error: upErr } = await db.storage
+          .from(BUCKET)
+          .upload(path, blob, { contentType: 'application/pdf', upsert: true });
+
+        if (upErr) throw new Error(`Upload ${p.nip}: ${upErr.message}`);
+
+        // Insert index to DB
+        const { error: dbErr } = await db.from(TABLE).upsert({
+          nip: p.nip,
+          filename: `${p.nip}.pdf`,
+          storage_path: path,
+          page_number: p.page
+        }, { onConflict: 'nip' });
+
+        if (dbErr) throw new Error(`DB ${p.nip}: ${dbErr.message}`);
+        uploaded++;
+      }));
+
+      const pct = Math.round(50 + (uploaded / pages.length * 50));
+      document.getElementById('phase2-val').textContent =
+        Math.round(uploaded/pages.length*100)+'%';
+      setProgressBar(pct, `Upload ${uploaded}/${pages.length} file ke cloud...`, uploaded, pages.length);
+    }
+
+    // ─── Done ─────────────────────────────────────
+    document.getElementById('phase2').className = 'phase-item done';
+    document.getElementById('phase2-val').textContent = '✓';
+    setProgressBar(100, '✅ Selesai! Semua file tersimpan di cloud.', pages.length, pages.length);
+
+    document.getElementById('stat-files').textContent = pages.length;
+    document.getElementById('stat-files-sub').textContent = 'file tersedia di cloud';
+    document.getElementById('stat-status').textContent = '✅ Online';
+    document.getElementById('stat-sub').textContent = 'Data tersimpan permanen';
+    document.getElementById('btn-clear').style.display = '';
+
+    showAlert('admin-ok',
+      `✅ Berhasil! ${totalPages} halaman → ${pages.length} file tersimpan permanen di cloud. Pegawai bisa akses dari device manapun.`,
+      'success'
+    );
+
+    await loadCloudTable();
+
+  } catch(err) {
+    console.error(err);
+    showAlert('admin-err', '❌ Error: ' + err.message, 'error');
+    document.getElementById('stat-status').textContent = '⚠️ Error';
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = `<svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>Proses & Upload ke Cloud`;
+  }
+}
+
+// ══════════════════════════════════════════════════
+//  CLOUD TABLE
+// ══════════════════════════════════════════════════
+async function loadCloudTable() {
+  const { data, error } = await db
+    .from(TABLE)
+    .select('nip, page_number, filename')
+    .order('page_number', { ascending: true });
+
+  if (error || !data) return;
+
+  document.getElementById('result-count').textContent = `${data.length} file`;
+  document.getElementById('stat-files').textContent = data.length;
+  document.getElementById('results-card').style.display = 'block';
+
+  document.getElementById('results-tbody').innerHTML = data.map((f, i) => `
+    <tr>
+      <td style="color:var(--text-muted);font-size:12px">${i+1}</td>
+      <td><span class="nip-chip ${f.nip.startsWith('UNKNOWN')?'unknown':''}">${f.nip}</span></td>
+      <td style="color:var(--text-muted)">Hal. ${f.page_number}</td>
+      <td><span class="badge-ok">
+        <svg width="10" height="10" fill="currentColor" viewBox="0 0 20 20">
+          <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"/>
+        </svg>Cloud
+      </span></td>
+    </tr>
+  `).join('');
+}
+
+// ══════════════════════════════════════════════════
+//  CLEAR DATA
+// ══════════════════════════════════════════════════
+async function clearAllData() {
+  if (!confirm('Hapus SEMUA file dari cloud? Tindakan ini tidak bisa dibatalkan!')) return;
+
+  try {
+    await db.from(TABLE).delete().neq('id', 0);
+    const { data: files } = await db.storage.from(BUCKET).list('', { limit: 1000 });
+    if (files && files.length > 0) {
+      await db.storage.from(BUCKET).remove(files.map(f => f.name));
+    }
+    document.getElementById('stat-files').textContent = '0';
+    document.getElementById('stat-files-sub').textContent = 'belum ada data';
+    document.getElementById('results-card').style.display = 'none';
+    document.getElementById('btn-clear').style.display = 'none';
+    document.getElementById('stat-status').textContent = '✅ Online';
+    showAlert('admin-ok', '✓ Semua data berhasil dihapus dari cloud.', 'success');
+  } catch(e) {
+    showAlert('admin-err', 'Gagal hapus: ' + e.message, 'error');
+  }
+}
+
+// ══════════════════════════════════════════════════
+//  USER DOWNLOAD
+// ══════════════════════════════════════════════════
+function renderUserScreen(data) {
+  document.getElementById('found-nip-display').textContent = `NIP: ${data.nip}`;
+  document.getElementById('found-result').style.display = 'block';
+  hideAlert('user-file-alert');
+}
+
+async function downloadMyFile() {
+  if (!currentFilePath) return;
+
+  setLoading('btn-dl','sp-dl','dl-text',true,'Mengunduh dari cloud...');
+  hideAlert('user-file-alert');
+
+  try {
+    const { data, error } = await db.storage
+      .from(BUCKET)
+      .download(currentFilePath);
+
+    if (error) throw error;
+
+    const url = URL.createObjectURL(data);
+    const a   = document.createElement('a');
+    a.href    = url;
+    a.download = `${currentNIP}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+
+    showAlert('user-file-alert', '✅ Dokumen berhasil didownload!', 'success');
+  } catch(e) {
+    showAlert('user-file-alert', 'Gagal download: ' + e.message, 'error');
+  }
+
+  setLoading('btn-dl','sp-dl','dl-text',false,'Download Dokumen Saya');
+}
+
+// ══════════════════════════════════════════════════
+//  EXTRACT NIP
+// ══════════════════════════════════════════════════
+function extractNIP(text) {
+  const patterns = [
+    /NIP[:\s\.]*(\d{18})/i,
+    /NIP[:\s\.]*(\d{8}\s*\d{6}\s*\d{4})/i,
+    /NIP[:\s\.]*(\d[\d\s]{17,21})/i,
+    /\b(\d{18})\b/,
+  ];
+  for (const p of patterns) {
+    const m = text.match(p);
+    if (m) return m[1].replace(/\s/g,'');
+  }
+  return null;
+}
+
+// ══════════════════════════════════════════════════
+//  HELPERS
+// ══════════════════════════════════════════════════
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById('screen-'+name).classList.add('active');
+}
+function showTopbar(label) {
+  document.getElementById('topbar-user').textContent = label;
+  document.getElementById('topbar-user').style.display = 'block';
+  document.getElementById('btn-logout').style.display = 'block';
+}
+function logout() {
+  document.getElementById('topbar-user').style.display = 'none';
+  document.getElementById('btn-logout').style.display = 'none';
+  document.getElementById('admin-username').value = '';
+  document.getElementById('admin-password').value = '';
+  document.getElementById('user-nip').value = '';
+  document.getElementById('nip-hint').textContent = '0 / 18 digit';
+  currentNIP = null; currentFilePath = null;
+  document.getElementById('found-result').style.display = 'none';
+  showScreen('login');
+}
+function setLoading(btnId, spId, txtId, loading, txt) {
+  document.getElementById(btnId).disabled = loading;
+  document.getElementById(spId).style.display  = loading ? 'block' : 'none';
+  document.getElementById(txtId).textContent = txt;
+}
+function setProgressBar(pct, status, cur, total) {
+  document.getElementById('progress-fill').style.width = pct + '%';
+  document.getElementById('progress-count').textContent = `${cur} / ${total}`;
+  document.getElementById('progress-status').textContent = status;
+}
+function showAlert(id, msg, type) {
+  const el = document.getElementById(id);
+  el.className = `alert alert-${type}`;
+  el.textContent = msg;
+  el.style.display = 'block';
+}
+function hideAlert(id) {
+  document.getElementById(id).style.display = 'none';
+}
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+</script>
+</body>
+</html>
